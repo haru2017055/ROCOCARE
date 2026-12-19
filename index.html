@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-HK"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=referrer content=no-referrer><title>&#23384;&#36008;&#28165;&#21934;</title><body style="background-color:#f3f7f8;color:#18374a"><main id="loading" style="max-width:430px;margin:10vh auto;padding:24px;font:17px/1.65 system-ui;color:#164953">
+<h2>存貨勾選表</h2>
+<p id="msg" role="status">正在開啟清單…</p>
+<noscript>請啟用 JavaScript，再重新開啟。</noscript>
+<form id="entry"><label for="url">如果未能開啟，請貼上完整連結（包括 # 後面嘅文字）。</label>
+<input id="url" type="password" autocomplete="off" placeholder="貼上完整連結" style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:10px;margin:12px 0">
+<button id="go" type="submit" style="font:inherit;border:0;background:#006b63;color:white;padding:10px 22px;border-radius:8px">開啟清單</button></form></main>
+<script>
+(()=>{
+const msg=document.getElementById('msg'),entry=document.getElementById('entry'),input=document.getElementById('url'),go=document.getElementById('go');
+let running=false;
+async function start(value){
+if(running)return;
+const part=value.trim().split('#').pop().slice(0,43);
+if(!/^[a-zA-Z0-9_-]{43}$/.test(part)){msg.textContent='連結唔完整，請在下方貼上原本嘅完整網址。';return}
+running=true;go.disabled=true;msg.textContent='正在載入清單…';
+const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
+try{
+const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+const key=await crypto.subtle.importKey('raw',decode(part.replace(/-/g,'+').replace(/_/g,'/')),'AES-GCM',false,['decrypt']);
+const res=await fetch('./list12.txt',{signal:ctrl.signal});
+if(!res.ok)throw Error('network');
+const data=decode((await res.text()).trim());const html=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12));
+const doc=new DOMParser().parseFromString(new TextDecoder().decode(html),'text/html');
+const scripts=Array.from(doc.querySelectorAll('script:not([type])'));
+scripts.forEach(s=>s.remove());
+document.head.appendChild(document.importNode(doc.querySelector('style'),true));
+const content=document.createElement('div');content.hidden=true;
+while(doc.body.firstChild)content.appendChild(doc.body.firstChild);
+document.body.appendChild(content);
+for(const s of scripts){const el=document.createElement('script');el.textContent=s.textContent;document.head.appendChild(el)}
+if(!window.JSZip||!document.getElementById('word').onclick)throw Error('init');
+content.hidden=false;document.getElementById('loading').remove();input.value='';window.dispatchEvent(new Event('resize'))}catch(err){msg.textContent=err.name==='OperationError'?'未能解鎖，請貼上原本嘅完整連結。':'清單未能載入，請檢查網絡後重試。';go.disabled=false;running=false}
+finally{clearTimeout(timer)}
+}
+entry.onsubmit=e=>{e.preventDefault();start(input.value||location.hash)};
+window.addEventListener('hashchange',()=>start(location.hash));
+requestAnimationFrame(()=>setTimeout(()=>start(location.hash),40));
+})();
+</script></body></html>
+
